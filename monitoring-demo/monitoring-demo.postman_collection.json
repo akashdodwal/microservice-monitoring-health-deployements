@@ -1,0 +1,570 @@
+{
+  "info": {
+    "name": "Spring Boot Monitoring Demo — Presentation",
+    "description": "Follows the four presentation topics in order:\n  TOPIC 1 → Monitoring Tools (Actuator, Micrometer, Prometheus)\n  TOPIC 2 → Health Checks (built-in, custom, K8s probes)\n  TOPIC 3 → Deployment (Actuator ops endpoints)\n  TOPIC 4 → Distributed Tracing (traceId, spanId, correlationId)\n\nSet baseUrl = http://localhost:8080 before running.\nRun '0. Pre-Flight' first to verify the app is up.",
+    "_postman_id": "monitoring-demo-presentation-v2",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+
+  "variable": [
+    { "key": "baseUrl",      "value": "http://localhost:8080", "type": "string" },
+    { "key": "inventoryUrl", "value": "http://localhost:8082", "type": "string" }
+  ],
+
+  "item": [
+
+    {
+      "name": "0. Pre-Flight",
+      "description": "Run these first to verify the app is up and get a quick-reference guide.",
+      "item": [
+        {
+          "name": "App Health (is the app running?)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] }
+          }
+        },
+        {
+          "name": "Demo Actuator Guide (quick-reference JSON)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/demo/actuator-guide", "host": ["{{baseUrl}}"], "path": ["demo", "actuator-guide"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "TOPIC 1 — Monitoring Tools",
+      "description": "Spring Boot Actuator + Micrometer (Counter, Timer, Gauge) + Prometheus.\n\nRun in order:\n  1a → Create orders (generates data for metrics)\n  1b → Process orders (triggers Timer; 10% random failure rate)\n  1c → Read custom metrics\n  1d → See auto-generated JVM / HTTP metrics\n  1e → Change log level at runtime (no restart!)",
+      "item": [
+
+        {
+          "name": "1a. Create Orders  (Counter: orders.created.total ↑)",
+          "description": "Each POST increments the orders.created.total Counter and adds a PENDING row to MySQL.\nCreate a few orders before processing so metrics show meaningful data.",
+          "item": [
+            {
+              "name": "Create Order — Laptop",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] },
+                "body": { "mode": "raw", "raw": "{\n  \"product\": \"Laptop\",\n  \"quantity\": 1,\n  \"price\": 999.99\n}" }
+              }
+            },
+            {
+              "name": "Create Order — Phone",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] },
+                "body": { "mode": "raw", "raw": "{\n  \"product\": \"Phone\",\n  \"quantity\": 2,\n  \"price\": 499.99\n}" }
+              }
+            },
+            {
+              "name": "Create Order — Tablet",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] },
+                "body": { "mode": "raw", "raw": "{\n  \"product\": \"Tablet\",\n  \"quantity\": 1,\n  \"price\": 349.99\n}" }
+              }
+            },
+            {
+              "name": "Create Order — Monitor",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] },
+                "body": { "mode": "raw", "raw": "{\n  \"product\": \"Monitor\",\n  \"quantity\": 1,\n  \"price\": 299.99\n}" }
+              }
+            },
+            {
+              "name": "Get All Orders",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/api/orders", "host": ["{{baseUrl}}"], "path": ["api", "orders"] }
+              }
+            },
+            {
+              "name": "Get Order by ID",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/api/orders/1", "host": ["{{baseUrl}}"], "path": ["api", "orders", "1"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "1b. Process Orders  (Timer: orders.processing.duration ↑, 10% random fail)",
+          "description": "Each POST:\n  - Wraps work in the Timer → records duration\n  - Sleeps 50–300 ms to simulate real processing\n  - Has 10% random failure rate → increments orders.failed.total\n  - On success → increments orders.completed.total\n\nProcess the same order multiple times to accumulate histogram data.",
+          "item": [
+            {
+              "name": "Process Order #1",
+              "request": {
+                "method": "POST",
+                "url": { "raw": "{{baseUrl}}/api/orders/1/process", "host": ["{{baseUrl}}"], "path": ["api", "orders", "1", "process"] }
+              }
+            },
+            {
+              "name": "Process Order #2",
+              "request": {
+                "method": "POST",
+                "url": { "raw": "{{baseUrl}}/api/orders/2/process", "host": ["{{baseUrl}}"], "path": ["api", "orders", "2", "process"] }
+              }
+            },
+            {
+              "name": "Process Order #3",
+              "request": {
+                "method": "POST",
+                "url": { "raw": "{{baseUrl}}/api/orders/3/process", "host": ["{{baseUrl}}"], "path": ["api", "orders", "3", "process"] }
+              }
+            },
+            {
+              "name": "Process Order #1 again (accumulate timer data)",
+              "request": {
+                "method": "POST",
+                "url": { "raw": "{{baseUrl}}/api/orders/1/process", "host": ["{{baseUrl}}"], "path": ["api", "orders", "1", "process"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "1c. Custom Metrics — Micrometer Counter / Timer / Gauge",
+          "description": "Counter  → orders.created.total, orders.completed.total, orders.failed.total\nTimer    → orders.processing.duration  (count + sum + histogram buckets)\nGauge    → orders.pending.count (MySQL query), orders.active.count (in-memory)\n\nPrometheus PromQL examples:\n  rate(orders_created_total[5m])\n  histogram_quantile(0.95, orders_processing_duration_seconds_bucket)\n  orders_pending_count",
+          "item": [
+            {
+              "name": "Counter — orders.created.total",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/orders.created.total", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "orders.created.total"] }
+              }
+            },
+            {
+              "name": "Counter — orders.completed.total",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/orders.completed.total", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "orders.completed.total"] }
+              }
+            },
+            {
+              "name": "Counter — orders.failed.total",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/orders.failed.total", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "orders.failed.total"] }
+              }
+            },
+            {
+              "name": "Timer — orders.processing.duration (count + sum + percentiles)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/orders.processing.duration", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "orders.processing.duration"] }
+              }
+            },
+            {
+              "name": "Gauge — orders.pending.count (queries MySQL)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/orders.pending.count", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "orders.pending.count"] }
+              }
+            },
+            {
+              "name": "Gauge — orders.active.count (in-memory, during processing)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/orders.active.count", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "orders.active.count"] }
+              }
+            },
+            {
+              "name": "All Metric Names (full list)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "1d. Auto Metrics — Zero Code (JVM, HTTP, HikariCP)",
+          "description": "These metrics are generated automatically by Micrometer and Spring Boot — no code needed.\n  http.server.requests → every HTTP call with method, URI, status, duration\n  jvm.memory.used      → heap and non-heap\n  jvm.gc.pause         → GC pause times\n  hikaricp.connections → MySQL connection pool (active, idle, pending)\n  process.cpu.usage    → JVM CPU usage",
+          "item": [
+            {
+              "name": "HTTP — http.server.requests (auto per-endpoint timing)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/http.server.requests", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "http.server.requests"] }
+              }
+            },
+            {
+              "name": "JVM — jvm.memory.used",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/jvm.memory.used", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "jvm.memory.used"] }
+              }
+            },
+            {
+              "name": "JVM — jvm.gc.pause",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/jvm.gc.pause", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "jvm.gc.pause"] }
+              }
+            },
+            {
+              "name": "DB Pool — hikaricp.connections (MySQL connection pool)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/hikaricp.connections", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "hikaricp.connections"] }
+              }
+            },
+            {
+              "name": "DB Pool — hikaricp.connections.acquire (wait time for a connection)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/hikaricp.connections.acquire", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "hikaricp.connections.acquire"] }
+              }
+            },
+            {
+              "name": "CPU — process.cpu.usage",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/metrics/process.cpu.usage", "host": ["{{baseUrl}}"], "path": ["actuator", "metrics", "process.cpu.usage"] }
+              }
+            },
+            {
+              "name": "Prometheus Scrape Endpoint (raw text — what Prometheus reads)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/prometheus", "host": ["{{baseUrl}}"], "path": ["actuator", "prometheus"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "1e. Runtime Config — Change Log Level (no restart!)",
+          "description": "Spring Boot Actuator lets you change log levels at runtime — no restart needed.\nUseful in production to enable DEBUG temporarily for a specific package.\n\nStep 1: Set to TRACE\nStep 2: Make some API calls and watch the logs\nStep 3: Reset to INFO",
+          "item": [
+            {
+              "name": "Get Current Logger Levels",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/loggers/com.example.monitoring", "host": ["{{baseUrl}}"], "path": ["actuator", "loggers", "com.example.monitoring"] }
+              }
+            },
+            {
+              "name": "Set Log Level → TRACE (enables all logs)",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": { "raw": "{{baseUrl}}/actuator/loggers/com.example.monitoring", "host": ["{{baseUrl}}"], "path": ["actuator", "loggers", "com.example.monitoring"] },
+                "body": { "mode": "raw", "raw": "{\n  \"configuredLevel\": \"TRACE\"\n}" }
+              }
+            },
+            {
+              "name": "Set Log Level → DEBUG",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": { "raw": "{{baseUrl}}/actuator/loggers/com.example.monitoring", "host": ["{{baseUrl}}"], "path": ["actuator", "loggers", "com.example.monitoring"] },
+                "body": { "mode": "raw", "raw": "{\n  \"configuredLevel\": \"DEBUG\"\n}" }
+              }
+            },
+            {
+              "name": "Reset Log Level → INFO",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "url": { "raw": "{{baseUrl}}/actuator/loggers/com.example.monitoring", "host": ["{{baseUrl}}"], "path": ["actuator", "loggers", "com.example.monitoring"] },
+                "body": { "mode": "raw", "raw": "{\n  \"configuredLevel\": \"INFO\"\n}" }
+              }
+            },
+            {
+              "name": "Get All Logger Levels (full list)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/loggers", "host": ["{{baseUrl}}"], "path": ["actuator", "loggers"] }
+              }
+            }
+          ]
+        }
+
+      ]
+    },
+
+    {
+      "name": "TOPIC 2 — Health Checks",
+      "description": "Three layers:\n  Layer 1 → Built-in indicators (Spring Boot auto-detects from classpath)\n  Layer 2 → Custom HealthIndicator implementations (database, externalApi, diskSpace)\n  Layer 3 → Kubernetes liveness and readiness probes\n\nThen simulate K8s probe failures using the demo endpoints.",
+      "item": [
+
+        {
+          "name": "2a. Overall Health + Built-in Indicators",
+          "description": "Spring Boot auto-wires these when dependencies are on the classpath:\n  db        → executes a test query against MySQL\n  ping      → always UP (heartbeat)\n  diskSpace → built-in free disk check (threshold from properties)",
+          "item": [
+            {
+              "name": "Overall Health Rollup (all indicators combined)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health", "host": ["{{baseUrl}}"], "path": ["actuator", "health"] }
+              }
+            },
+            {
+              "name": "Built-in — db (Spring auto MySQL check)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/db", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "db"] }
+              }
+            },
+            {
+              "name": "Built-in — ping (always UP, used as heartbeat)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/ping", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "ping"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "2b. Custom Health Indicators",
+          "description": "Implement HealthIndicator and return Health.up() / Health.down() / Health.unknown().\n\n  database  → business rule: DOWN if failedOrders > 100\n  externalApi → pings httpbin.org with 3s timeout (simulates a payment gateway check)\n  diskSpace   → custom thresholds: >500 MB=UP, 100-500 MB=UNKNOWN(WARNING), <100 MB=DOWN",
+          "item": [
+            {
+              "name": "Custom — database (business rule: failedOrders > 100 → DOWN)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/database", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "database"] }
+              }
+            },
+            {
+              "name": "Custom — externalApi (pings httpbin.org, shows response time)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/externalApi", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "externalApi"] }
+              }
+            },
+            {
+              "name": "Custom — diskSpace (3-tier thresholds: UP / UNKNOWN / DOWN)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/diskSpace", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "diskSpace"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "2c. Kubernetes Probes (Liveness + Readiness)",
+          "description": "Spring Boot exposes two dedicated probe endpoints for Kubernetes:\n\n  /actuator/health/liveness  → Kubernetes RESTARTS the pod if 503\n  /actuator/health/readiness → Kubernetes REMOVES pod from load-balancer if 503\n\nEnabled in application.yml:\n  management.health.livenessstate.enabled: true\n  management.health.readinessstate.enabled: true",
+          "item": [
+            {
+              "name": "Liveness Probe  → k8s restarts pod if 503",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/liveness", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "liveness"] }
+              }
+            },
+            {
+              "name": "Readiness Probe → k8s removes from load-balancer if 503",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/readiness", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "readiness"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "2d. K8s Probe Simulation  (run in order 1→5)",
+          "description": "Demo: manually trigger state changes to show what Kubernetes would see.\n\nRun IN ORDER:\n  1. Check initial state\n  2. REFUSE traffic  → Readiness becomes 503\n  3. Verify readiness is 503 (k8s would stop routing here)\n  4. ACCEPT traffic  → Readiness back to 200\n  5. BREAK liveness  → Liveness becomes 503 (k8s would restart pod)\n\nAll backed by Spring's AvailabilityChangeEvent — no mock, real probe state.",
+          "item": [
+            {
+              "name": "1. Get Current Probe State",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/demo/health/state", "host": ["{{baseUrl}}"], "path": ["demo", "health", "state"] }
+              }
+            },
+            {
+              "name": "2. REFUSE Traffic (Readiness → REFUSING_TRAFFIC)",
+              "request": {
+                "method": "POST",
+                "url": { "raw": "{{baseUrl}}/demo/health/refuse", "host": ["{{baseUrl}}"], "path": ["demo", "health", "refuse"] }
+              }
+            },
+            {
+              "name": "3. Verify Readiness is DOWN (expect HTTP 503)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/readiness", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "readiness"] }
+              }
+            },
+            {
+              "name": "4. ACCEPT Traffic (Readiness → ACCEPTING_TRAFFIC)",
+              "request": {
+                "method": "POST",
+                "url": { "raw": "{{baseUrl}}/demo/health/accept", "host": ["{{baseUrl}}"], "path": ["demo", "health", "accept"] }
+              }
+            },
+            {
+              "name": "4b. Verify Readiness is UP again (expect HTTP 200)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/readiness", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "readiness"] }
+              }
+            },
+            {
+              "name": "5. BREAK Liveness (Liveness → BROKEN — k8s would restart pod)",
+              "request": {
+                "method": "POST",
+                "url": { "raw": "{{baseUrl}}/demo/health/break", "host": ["{{baseUrl}}"], "path": ["demo", "health", "break"] }
+              }
+            },
+            {
+              "name": "5b. Verify Liveness is DOWN (expect HTTP 503)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/actuator/health/liveness", "host": ["{{baseUrl}}"], "path": ["actuator", "health", "liveness"] }
+              }
+            }
+          ]
+        }
+
+      ]
+    },
+
+    {
+      "name": "TOPIC 3 — Deployment",
+      "description": "Operational Actuator endpoints used during deployment and in production:\n  /actuator/info      → app version, Java version (from pom.xml)\n  /actuator/env       → all environment properties and their sources\n  /actuator/beans     → every Spring bean in the application context\n  /actuator/threaddump → live JVM thread dump (useful for diagnosing hangs)\n\nFor Docker/K8s deployment, liveness + readiness probes are in TOPIC 2.",
+      "item": [
+        {
+          "name": "App Info (version, name — from pom.xml)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/info", "host": ["{{baseUrl}}"], "path": ["actuator", "info"] }
+          }
+        },
+        {
+          "name": "Environment Properties (all config sources)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/env", "host": ["{{baseUrl}}"], "path": ["actuator", "env"] }
+          }
+        },
+        {
+          "name": "All Spring Beans (what's in the application context)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/beans", "host": ["{{baseUrl}}"], "path": ["actuator", "beans"] }
+          }
+        },
+        {
+          "name": "Thread Dump (live JVM threads — diagnose deadlocks/hangs)",
+          "request": {
+            "method": "GET",
+            "url": { "raw": "{{baseUrl}}/actuator/threaddump", "host": ["{{baseUrl}}"], "path": ["actuator", "threaddump"] }
+          }
+        }
+      ]
+    },
+
+    {
+      "name": "TOPIC 4 — Distributed Tracing",
+      "description": "Demonstrates the three identifiers across monitoring-demo → inventory-service:\n\n  traceId       → SAME in both services (identifies the full chain)\n  spanId        → DIFFERENT per service (identifies one hop)\n  correlationId → SAME (your X-Correlation-ID header, flows end-to-end)\n\nRequires inventory-service running on port 8082.\nOpen Zipkin at http://localhost:9411 to see the waterfall trace.",
+      "item": [
+
+        {
+          "name": "4a. Trace Demo (monitoring-demo calls inventory-service)",
+          "description": "GET /demo/tracing/trace:\n  1. Logs traceId / spanId / correlationId in monitoring-demo\n  2. Calls inventory-service via RestTemplate\n  3. Brave auto-propagates B3 headers (X-B3-TraceId, X-B3-SpanId)\n  4. Response shows both services' IDs side by side\n\nKey observation: traceId is SAME, spanId is DIFFERENT.",
+          "item": [
+            {
+              "name": "Trace: Auto-generated correlationId",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{baseUrl}}/demo/tracing/trace", "host": ["{{baseUrl}}"], "path": ["demo", "tracing", "trace"] }
+              }
+            },
+            {
+              "name": "Trace: Custom correlationId — TICKET-42",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Correlation-ID", "value": "TICKET-42" }],
+                "url": { "raw": "{{baseUrl}}/demo/tracing/trace", "host": ["{{baseUrl}}"], "path": ["demo", "tracing", "trace"] }
+              }
+            },
+            {
+              "name": "Trace: Custom correlationId — USER-12345",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Correlation-ID", "value": "USER-12345" }],
+                "url": { "raw": "{{baseUrl}}/demo/tracing/trace", "host": ["{{baseUrl}}"], "path": ["demo", "tracing", "trace"] }
+              }
+            },
+            {
+              "name": "Trace: Custom correlationId — ORDER-REF-9876",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Correlation-ID", "value": "ORDER-REF-9876" }],
+                "url": { "raw": "{{baseUrl}}/demo/tracing/trace", "host": ["{{baseUrl}}"], "path": ["demo", "tracing", "trace"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "4b. Inventory Service — Direct Calls (port 8082)",
+          "description": "Call inventory-service directly (bypassing monitoring-demo).\n\nWhen called directly (no upstream traceId):\n  - traceId is a new root span created by inventory-service itself\n  - spanId is the same as traceId (it's the root span)\n\nCompare this with 4a where traceId comes from monitoring-demo.",
+          "item": [
+            {
+              "name": "Inventory — LAPTOP-001 (direct, no upstream trace)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{inventoryUrl}}/inventory/LAPTOP-001", "host": ["{{inventoryUrl}}"], "path": ["inventory", "LAPTOP-001"] }
+              }
+            },
+            {
+              "name": "Inventory — PHONE-001 (direct)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{inventoryUrl}}/inventory/PHONE-001", "host": ["{{inventoryUrl}}"], "path": ["inventory", "PHONE-001"] }
+              }
+            },
+            {
+              "name": "Inventory — with custom correlationId",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "X-Correlation-ID", "value": "DIRECT-CALL-001" }],
+                "url": { "raw": "{{inventoryUrl}}/inventory/TABLET-001", "host": ["{{inventoryUrl}}"], "path": ["inventory", "TABLET-001"] }
+              }
+            },
+            {
+              "name": "Inventory — Health Check",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{inventoryUrl}}/actuator/health", "host": ["{{inventoryUrl}}"], "path": ["actuator", "health"] }
+              }
+            }
+          ]
+        },
+
+        {
+          "name": "4c. What to Look for in Zipkin (http://localhost:9411)",
+          "description": "After running requests in 4a:\n  1. Open http://localhost:9411\n  2. Click 'Run Query'\n  3. Click on a trace to see the waterfall\n  4. Observe:\n     - monitoring-demo span (parent)\n     - inventory-service span (child — same traceId, different spanId)\n     - Each span shows: service name, duration, HTTP method, URL\n  5. Copy the traceId from the 4a response and search by it directly.\n\nThis request just pings inventory-service actuator to confirm both services are reporting to Zipkin.",
+          "item": [
+            {
+              "name": "Verify inventory-service is up (required for tracing demo)",
+              "request": {
+                "method": "GET",
+                "url": { "raw": "{{inventoryUrl}}/actuator/health", "host": ["{{inventoryUrl}}"], "path": ["actuator", "health"] }
+              }
+            }
+          ]
+        }
+
+      ]
+    }
+
+  ]
+}

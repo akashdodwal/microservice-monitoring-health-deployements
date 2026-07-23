@@ -1,0 +1,99 @@
+# =====================================================================
+# TOPIC: DEPLOYMENT STEPS — Kubernetes Deployment
+# =====================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: monitoring-demo
+  namespace: default
+  labels:
+    app: monitoring-demo
+    version: "1.0.0"
+spec:
+  replicas: 2                         # Run 2 pods for high availability
+  selector:
+    matchLabels:
+      app: monitoring-demo
+  # ---- Rolling update strategy (zero-downtime deploy) ---------------
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1                     # Allow 1 extra pod during update
+      maxUnavailable: 0               # Never reduce below desired replica count
+  template:
+    metadata:
+      labels:
+        app: monitoring-demo
+      annotations:
+        # Tells Prometheus to scrape this pod automatically
+        prometheus.io/scrape: "true"
+        prometheus.io/path:   "/actuator/prometheus"
+        prometheus.io/port:   "8080"
+    spec:
+      # ---- Graceful shutdown -----------------------------------------
+      terminationGracePeriodSeconds: 30
+
+      containers:
+        - name: monitoring-demo
+          image: monitoring-demo:1.0.0   # Replace with your registry image
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+              name: http
+
+          # ---- Environment -------------------------------------------
+          env:
+            - name: SPRING_PROFILES_ACTIVE
+              value: "kubernetes"
+            - name: JAVA_OPTS
+              value: "-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"
+
+          # ---- Resource limits (required for UseContainerSupport) -----
+          resources:
+            requests:
+              cpu:    "250m"
+              memory: "256Mi"
+            limits:
+              cpu:    "500m"
+              memory: "512Mi"
+
+          # ================================================================
+          # TOPIC: HEALTH CHECKS — Kubernetes Probes
+          # ================================================================
+
+          # LIVENESS PROBE: Is the process alive?
+          # Kubernetes RESTARTS the pod if this fails consecutively.
+          # Maps to Spring Boot /actuator/health/liveness
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 30    # Wait 30s for JVM startup
+            periodSeconds:       15
+            failureThreshold:    3
+            successThreshold:    1
+            timeoutSeconds:      5
+
+          # READINESS PROBE: Is the app ready to serve traffic?
+          # Kubernetes REMOVES the pod from the Service (load balancer) if this fails.
+          # Maps to Spring Boot /actuator/health/readiness
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds:       10
+            failureThreshold:    3
+            successThreshold:    1
+            timeoutSeconds:      5
+
+          # STARTUP PROBE: Is the app done starting up?
+          # Disables liveness/readiness until startup completes (prevents premature kills).
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds:       5
+            failureThreshold:    12    # Allow up to 60s for startup (12 × 5s)
+            timeoutSeconds:      5

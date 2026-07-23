@@ -1,0 +1,13 @@
+# =====================================================================
+# TOPIC: DEPLOYMENT STEPS — ConfigMap
+# Externalise configuration so the same Docker image runs in any env.
+# =====================================================================
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: monitoring-demo-config
+  namespace: default
+data:
+  SPRING_PROFILES_ACTIVE: "kubernetes"
+  MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: "health,info,metrics,prometheus"
+  MANAGEMENT_ENDPOINT_HEALTH_SHOW_DETAILS: "always"

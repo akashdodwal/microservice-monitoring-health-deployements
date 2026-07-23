@@ -1,0 +1,167 @@
+# =====================================================================
+# TOPIC: DEPLOYMENT STEPS + MONITORING TOOLS
+#
+# Full local stack:
+#   app        → Spring Boot app  (port 8080)
+#   prometheus → Scrapes metrics  (port 9090)
+#   grafana    → Visualises data  (port 3000, admin/admin)
+#
+# Usage:
+#   mvn clean package -DskipTests          # build the JAR first
+#   docker-compose up --build              # start everything
+#   docker-compose down -v                 # stop and clean up
+# =====================================================================
+networks:
+  monitoring-net:
+    driver: bridge
+
+services:
+
+  # ------------------------------------------------------------------
+  # 1. MySQL Database
+  # ------------------------------------------------------------------
+  mysql:
+    image: mysql:8.0
+    platform: linux/amd64
+    container_name: monitoring-demo-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: ordersdb
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-proot"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - monitoring-net
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # 2. Zipkin — distributed trace visualisation
+  # ------------------------------------------------------------------
+  zipkin:
+    image: openzipkin/zipkin:latest
+    platform: linux/amd64
+    container_name: zipkin
+    ports:
+      - "9411:9411"
+    networks:
+      - monitoring-net
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # 3. Inventory Service — downstream service for tracing demo
+  # ------------------------------------------------------------------
+  inventory-service:
+    build:
+      context: ../inventory-service
+      dockerfile: Dockerfile
+    platform: linux/amd64
+    container_name: inventory-service
+    ports:
+      - "8082:8082"
+    environment:
+      - ZIPKIN_URL=http://zipkin:9411
+    depends_on:
+      - zipkin
+    networks:
+      - monitoring-net
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # 4. Spring Boot Application (monitoring-demo)
+  # ------------------------------------------------------------------
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        BUILDPLATFORM: linux/amd64
+    platform: linux/amd64
+    container_name: monitoring-demo-app
+    ports:
+      - "8080:8080"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql:3306/ordersdb?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=root
+      - ZIPKIN_URL=http://zipkin:9411
+      - INVENTORY_SERVICE_URL=http://inventory-service:8082
+    depends_on:
+      mysql:
+        condition: service_healthy
+      zipkin:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks:
+      - monitoring-net
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # 2. Prometheus — Time-series metrics store
+  # ------------------------------------------------------------------
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    platform: linux/amd64
+    container_name: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--storage.tsdb.retention.time=7d'    # Keep 7 days of data
+      - '--web.enable-lifecycle'              # Allow config reload via POST /-/reload
+    depends_on:
+      - app
+    networks:
+      - monitoring-net
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------
+  # 3. Grafana — Dashboards and visualisation
+  # ------------------------------------------------------------------
+  grafana:
+    image: grafana/grafana:10.2.0
+    platform: linux/amd64
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin    # Login: admin / admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+      # Auto-provision the Prometheus datasource
+      - GF_DATASOURCES_DEFAULT_URL=http://prometheus:9090
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+    networks:
+      - monitoring-net
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  prometheus-data:
+  grafana-data:

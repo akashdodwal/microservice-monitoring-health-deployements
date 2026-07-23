@@ -1,0 +1,103 @@
+spring:
+  application:
+    name: monitoring-demo
+
+  # MySQL database — run via docker-compose or point to a local instance
+  datasource:
+    url: jdbc:mysql://localhost:3306/ordersdb?createDatabaseIfNotExist=true&useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: root
+    password: root
+
+  jpa:
+    hibernate:
+      ddl-auto: create          # Recreates schema on every app start (fresh demo data)
+    show-sql: false
+    defer-datasource-initialization: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+
+  sql:
+    init:
+      mode: always              # Run data.sql for non-embedded DBs too
+
+server:
+  port: 8080
+  shutdown: graceful       # Enables graceful shutdown (drains requests before stopping)
+
+# =====================================================================
+# TOPIC: MONITORING TOOLS — Spring Boot Actuator Configuration
+# =====================================================================
+management:
+
+  # Expose all useful endpoints (restrict to specific ones in production)
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,env,beans,loggers,threaddump,heapdump
+
+  # ---- HEALTH CHECKS -----------------------------------------------
+  endpoint:
+    health:
+      show-details: always         # Show component details in /actuator/health
+      show-components: always      # List all health components
+    info:
+      enabled: true
+
+  # ---- KUBERNETES LIVENESS & READINESS PROBES ----------------------
+  health:
+    livenessstate:
+      enabled: true                # /actuator/health/liveness
+    readinessstate:
+      enabled: true                # /actuator/health/readiness
+
+  # ---- METRICS / PROMETHEUS ----------------------------------------
+  metrics:
+    export:
+      prometheus:
+        enabled: true              # Enables /actuator/prometheus scrape endpoint
+
+    # Add common tags to every metric (visible in Prometheus/Grafana)
+    tags:
+      application: ${spring.application.name}
+      environment: dev
+
+    # Enable JVM, process, and HTTP auto-metrics
+    enable:
+      jvm: true
+      process: true
+      http: true
+
+  # ---- APP INFO (shown at /actuator/info) --------------------------
+  info:
+    env:
+      enabled: true
+
+  # ---- DISTRIBUTED TRACING -----------------------------------------
+  tracing:
+    sampling:
+      probability: 1.0           # 100% — capture every request (lower in production)
+  zipkin:
+    tracing:
+      endpoint: ${ZIPKIN_URL:http://localhost:9411}/api/v2/spans
+
+# URL of the inventory-service for the tracing demo
+services:
+  inventory-url: ${INVENTORY_SERVICE_URL:http://localhost:8082}
+
+# Application info shown at /actuator/info
+info:
+  app:
+    name: ${spring.application.name}
+    description: "Spring Boot Monitoring Demo — Actuator, Micrometer, Prometheus, Health Checks"
+    version: "1.0.0"
+    java-version: ${java.version}
+
+logging:
+  # traceId, spanId, correlationId appear in every log line automatically
+  pattern:
+    level: "%5p [${spring.application.name},%X{traceId:-},%X{spanId:-},%X{correlationId:-}]"
+  level:
+    com.example.monitoring: DEBUG
+    org.springframework.boot.actuate: INFO

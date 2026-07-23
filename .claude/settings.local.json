@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(docker info --format \"OS/Arch: {{.OSType}}/{{.Architecture}}\" 2>&1; docker context ls 2>&1)",
+      "PowerShell(docker context use desktop-linux; docker info --format \"OS: {{.OSType}}\\\\nArch: {{.Architecture}}\\\\nServer Version: {{.ServerVersion}}\\\\nKernel: {{.KernelVersion}}\"; docker version --format \"Client: {{.Client.Version}}\\\\nServer: {{.Server.Version}}\")",
+      "PowerShell(docker context use default; docker info --format \"OS: {{.OSType}}`nArch: {{.Architecture}}`nServer Version: {{.ServerVersion}}`nKernel: {{.KernelVersion}}\"; docker version)"
+    ]
+  }
+}
